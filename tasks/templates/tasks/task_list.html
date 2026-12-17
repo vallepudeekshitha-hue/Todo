@@ -1,0 +1,150 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f5f7fb">
+    <title>Daylight | Task board</title>
+    <link rel="stylesheet" href="{% static 'tasks/task_board.css' %}">
+</head>
+<body>
+    <div class="backdrop-orb orb-one" aria-hidden="true"></div>
+    <div class="backdrop-orb orb-two" aria-hidden="true"></div>
+
+    <main class="app-shell">
+        <header class="topbar">
+            <a class="brand" href="{% url 'tasks:list' %}" aria-label="Daylight home">
+                <span class="brand-mark">D</span>
+                <span>daylight<span class="brand-dot">.</span></span>
+            </a>
+            <a class="admin-link" href="{% url 'admin:index' %}">Admin panel <span aria-hidden="true">&rarr;</span></a>
+        </header>
+
+        <section class="welcome-row">
+            <div class="welcome-copy">
+                <p class="eyebrow">YOUR PERSONAL SPACE</p>
+                <h1>Make room for<br><span>what matters.</span></h1>
+                <p class="welcome-subtitle">A little progress each day adds up to big results.</p>
+            </div>
+            <div class="progress-card">
+                <div class="progress-heading">
+                    <span class="progress-icon" aria-hidden="true">&#10003;</span>
+                    <span>YOUR PROGRESS</span>
+                </div>
+                <p class="progress-number">{{ completed_count }}<span> / {{ total_count }}</span></p>
+                <p class="progress-caption">tasks completed</p>
+                <div class="progress-track" role="progressbar"
+                     aria-valuenow="{{ completed_count }}" aria-valuemin="0"
+                     aria-valuemax="{{ total_count|default:1 }}">
+                    <span style="width: {% if total_count %}{% widthratio completed_count total_count 100 %}{% else %}0{% endif %}%"></span>
+                </div>
+            </div>
+        </section>
+
+        {% if messages %}
+            <div class="messages" aria-live="polite">
+                {% for message in messages %}
+                    <p class="message">{{ message }}</p>
+                {% endfor %}
+            </div>
+        {% endif %}
+
+        <section class="board-layout">
+            <aside class="composer-card" id="task-form">
+                <div class="section-kicker">{% if editing_task %}UPDATE YOUR PLAN{% else %}A FRESH START{% endif %}</div>
+                <h2>{% if editing_task %}Edit task{% else %}Add a task{% endif %}</h2>
+                <p class="card-intro">{% if editing_task %}Make any changes and save when you are ready.{% else %}Write it down. You’re one step closer.{% endif %}</p>
+
+                <form method="post" class="task-form"
+                      action="{% if editing_task %}{% url 'tasks:edit' editing_task.pk %}{% else %}{% url 'tasks:list' %}{% endif %}">
+                    {% csrf_token %}
+                    <div class="form-field">
+                        <label for="{{ form.title.id_for_label }}">Task name</label>
+                        {{ form.title }}
+                        {% for error in form.title.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+                    </div>
+                    <div class="form-field">
+                        <label for="{{ form.description.id_for_label }}">Description <span>(optional)</span></label>
+                        {{ form.description }}
+                        {% for error in form.description.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+                    </div>
+                    <div class="form-field">
+                        <label for="{{ form.due_date.id_for_label }}">Due date <span>(optional)</span></label>
+                        {{ form.due_date }}
+                        {% for error in form.due_date.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+                    </div>
+                    {% for error in form.non_field_errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+                    <div class="form-actions">
+                        <button class="button button-primary" type="submit">
+                            {% if editing_task %}Save changes{% else %}<span aria-hidden="true">+</span> Create task{% endif %}
+                        </button>
+                        {% if editing_task %}<a class="cancel-link" href="{% url 'tasks:list' %}">Cancel</a>{% endif %}
+                    </div>
+                </form>
+            </aside>
+
+            <section class="tasks-panel" aria-labelledby="tasks-heading">
+                <div class="tasks-heading-row">
+                    <div>
+                        <div class="section-kicker">YOUR DAY, YOUR WAY</div>
+                        <h2 id="tasks-heading">Your tasks <span class="task-count">{{ total_count }}</span></h2>
+                    </div>
+                    <a class="quick-add" href="#task-form" aria-label="Jump to add task form">+ <span>New task</span></a>
+                </div>
+
+                <form class="search-form" method="get" action="{% url 'tasks:list' %}">
+                    <label class="sr-only" for="task-search">Search tasks</label>
+                    <span class="search-icon" aria-hidden="true">&#9906;</span>
+                    <input id="task-search" type="search" name="q" value="{{ search_query }}" placeholder="Find a task...">
+                    {% if active_filter != "all" %}<input type="hidden" name="status" value="{{ active_filter }}">{% endif %}
+                    <button type="submit">Search</button>
+                </form>
+
+                <nav class="filter-tabs" aria-label="Filter tasks">
+                    <a class="{% if active_filter == 'all' %}selected{% endif %}" href="{% url 'tasks:list' %}?status=all&q={{ search_query|urlencode }}">All <span>{{ total_count }}</span></a>
+                    <a class="{% if active_filter == 'active' %}selected{% endif %}" href="{% url 'tasks:list' %}?status=active&q={{ search_query|urlencode }}">To do <span>{{ active_count }}</span></a>
+                    <a class="{% if active_filter == 'completed' %}selected{% endif %}" href="{% url 'tasks:list' %}?status=completed&q={{ search_query|urlencode }}">Completed <span>{{ completed_count }}</span></a>
+                </nav>
+
+                <div class="task-list">
+                    {% for task in tasks %}
+                        <article class="task-card{% if task.completed %} is-complete{% endif %}" style="--item-index: {{ forloop.counter0 }}">
+                            <form method="post" action="{% url 'tasks:toggle' task.pk %}" class="toggle-form">
+                                {% csrf_token %}
+                                <button class="completion-toggle" type="submit"
+                                        aria-label="{% if task.completed %}Mark {{ task.title }} as to do{% else %}Mark {{ task.title }} complete{% endif %}"
+                                        title="{% if task.completed %}Mark as to do{% else %}Mark complete{% endif %}">
+                                    {% if task.completed %}<span aria-hidden="true">&#10003;</span>{% endif %}
+                                </button>
+                            </form>
+                            <div class="task-content">
+                                <h3>{{ task.title }}</h3>
+                                {% if task.description %}<p class="task-description">{{ task.description }}</p>{% endif %}
+                                {% if task.due_date %}<p class="due-date"><span aria-hidden="true">&#128197;</span> Due {{ task.due_date|date:"M j, Y" }}</p>{% endif %}
+                            </div>
+                            <div class="task-actions">
+                                <a class="icon-button edit-button" href="{% url 'tasks:edit' task.pk %}" aria-label="Edit {{ task.title }}" title="Edit task">&#9998;</a>
+                                <form method="post" action="{% url 'tasks:delete' task.pk %}" class="delete-form" onsubmit="return confirm('Delete this task?');">
+                                    {% csrf_token %}
+                                    <button class="icon-button delete-button" type="submit" aria-label="Delete {{ task.title }}" title="Delete task">&#215;</button>
+                                </form>
+                            </div>
+                        </article>
+                    {% empty %}
+                        <div class="empty-state">
+                            <span class="empty-illustration" aria-hidden="true">&#10024;</span>
+                            <h3>{% if search_query %}No matching tasks{% else %}Nothing on your list{% endif %}</h3>
+                            <p>{% if search_query %}Try another search, or clear it to see all your tasks.{% else %}Enjoy the breathing room, or add a task to get started.{% endif %}</p>
+                            {% if search_query %}<a class="text-link" href="{% url 'tasks:list' %}">Clear search</a>{% endif %}
+                        </div>
+                    {% endfor %}
+                </div>
+
+                <p class="list-footer"><span class="footer-sparkle" aria-hidden="true">&#10022;</span> Small steps count. Keep going.</p>
+            </section>
+        </section>
+        <footer class="page-footer">Made for a more mindful day.</footer>
+    </main>
+</body>
+</html>
